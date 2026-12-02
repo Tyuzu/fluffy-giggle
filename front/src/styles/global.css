@@ -43,4 +43,10 @@ a { color: inherit; }
 .form-footer { margin: 0; color: var(--color-muted); text-align: center; font-size: .92rem; }
 .text-link { color: var(--color-accent); font-weight: 700; text-decoration: none; }
 .text-link:hover { text-decoration: underline; }
+.profile-card { width:min(520px,100%); display:grid; gap:1.25rem; padding:clamp(1.25rem,4vw,2.25rem); border:1px solid var(--color-border); border-radius:var(--radius-lg); background:var(--color-panel); box-shadow:0 24px 80px rgba(0,0,0,.28); }
+.profile-card h1 { margin:0; }
+.danger-zone { display:flex; align-items:center; justify-content:space-between; gap:1rem; margin-top:.25rem; padding-top:1.25rem; border-top:1px solid var(--color-border); }
+.danger-zone p { margin:.35rem 0 0; color:var(--color-muted); font-size:.88rem; }
+.danger-button { flex:none; border:1px solid #7f3030; border-radius:var(--radius-sm); padding:.72rem 1rem; color:#ffdada; background:#3a1717; cursor:pointer; }
+.danger-button:hover { background:#572020; }
 @media (max-width:660px) { .site-header { height:auto; min-height:72px; flex-wrap:wrap; gap:.5rem; padding:.75rem 1rem; } .nav-links { order:3; width:100%; flex-basis:100%; } .auth-button { margin-left:auto; } .hero-actions { flex-direction:column; } }

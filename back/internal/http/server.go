@@ -41,6 +41,8 @@ func (s *Server) routes() {
 	s.router.POST("/api/auth/refresh", s.refresh)
 	s.router.POST("/api/auth/logout", s.logout)
 	s.router.GET("/api/auth/me", s.requireAuth(s.me))
+	s.router.PATCH("/api/auth/me", s.requireAuth(s.updateProfile))
+	s.router.DELETE("/api/auth/me", s.requireAuth(s.deleteProfile))
 	s.router.GET("/api/chat/rooms/:roomId/messages", s.requireAuth(s.messages))
 }
 
@@ -222,6 +224,49 @@ func (s *Server) clearSessionCookies(w http.ResponseWriter) {
 		copied := cookie
 		http.SetCookie(w, &copied)
 	}
+}
+
+func (s *Server) updateProfile(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
+	current, err := s.authFromRequest(r)
+	if err != nil {
+		writeError(w, http.StatusUnauthorized, "invalid session")
+		return
+	}
+	var input struct {
+		Email    string `json:"email"`
+		Username string `json:"username"`
+		Password string `json:"password"`
+	}
+	if !decodeJSON(w, r, &input) {
+		return
+	}
+	updated, err := s.auth.UpdateProfile(r.Context(), current.ID, input.Email, input.Username, input.Password)
+	if errors.Is(err, auth.ErrInvalidProfile) {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusConflict, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"user": updated})
+}
+
+func (s *Server) deleteProfile(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
+	current, err := s.authFromRequest(r)
+	if err != nil {
+		writeError(w, http.StatusUnauthorized, "invalid session")
+		return
+	}
+	if err := s.auth.DeleteProfile(r.Context(), current.ID); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if cookie, err := r.Cookie(refreshCookieName); err == nil {
+		_ = s.auth.RevokeRefreshToken(r.Context(), cookie.Value)
+	}
+	s.clearSessionCookies(w)
+	writeJSON(w, http.StatusOK, map[string]bool{"deleted": true})
 }
 
 var _ = errors.Is

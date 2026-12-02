@@ -1,8 +1,9 @@
 import type { ApiClient } from '../../api/api';
+import type { User } from '../../types/types';
 
 export type AuthResult = {
   token: string;
-  user?: unknown;
+  user?: User;
 };
 
 export type LoginCredentials = {
@@ -16,19 +17,26 @@ export type SignupCredentials = {
   password: string;
 };
 
-export type SessionResult = {
-  token: string;
-  user: unknown;
+export type ProfileUpdate = {
+  email: string;
+  username: string;
+  password?: string;
 };
 
-export type LogoutResult = {
-  loggedOut: boolean;
+export type SessionResult = {
+  token: string;
+  user: User;
 };
+
+export type LogoutResult = { loggedOut: boolean };
+export type DeleteResult = { deleted: boolean };
 
 export type AuthService = {
   login: (credentials: LoginCredentials) => Promise<AuthResult>;
   signup: (credentials: SignupCredentials) => Promise<AuthResult>;
   me: () => Promise<SessionResult>;
+  updateProfile: (profile: ProfileUpdate) => Promise<{ user: User }>;
+  deleteProfile: () => Promise<DeleteResult>;
   logout: () => Promise<LogoutResult>;
 };
 
@@ -37,6 +45,8 @@ export function createAuthService(api: ApiClient): AuthService {
     login: (credentials) => api.post<AuthResult>('/auth/login', credentials, { credentials: 'include' }),
     signup: (credentials) => api.post<AuthResult>('/auth/signup', credentials, { credentials: 'include' }),
     me: () => api.get<SessionResult>('/auth/me', { credentials: 'include' }),
+    updateProfile: (profile) => api.patch<{ user: User }>('/auth/me', profile, { credentials: 'include' }),
+    deleteProfile: () => api.delete<DeleteResult>('/auth/me', undefined, { credentials: 'include' }),
     logout: () => api.post<LogoutResult>('/auth/logout', undefined, { credentials: 'include' }),
   };
 }

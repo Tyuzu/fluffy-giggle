@@ -19,6 +19,8 @@ type UserStore interface {
 	Create(ctx context.Context, user User) error
 	FindByID(ctx context.Context, id string) (User, error)
 	FindByIdentifier(ctx context.Context, identifier string) (User, error)
+	Update(ctx context.Context, id, email, username, passwordHash string) (User, error)
+	Delete(ctx context.Context, id string) error
 }
 
 type RefreshSession struct {

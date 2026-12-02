@@ -24,11 +24,13 @@ func main() {
 	}
 	defer db.Close()
 	if _, err := db.ExecContext(context.Background(), `CREATE TABLE IF NOT EXISTS users (
-		id TEXT PRIMARY KEY,
-		email TEXT NOT NULL UNIQUE,
-		username TEXT NOT NULL UNIQUE,
-		password_hash TEXT NOT NULL,
-		created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+		userid TEXT PRIMARY KEY,
+		email TEXT UNIQUE,
+		username TEXT,
+		password_hash TEXT,
+		role TEXT NOT NULL DEFAULT 'user',
+		created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+		updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 	)`); err != nil {
 		log.Fatal("PostgreSQL migration: ", err)
 	}

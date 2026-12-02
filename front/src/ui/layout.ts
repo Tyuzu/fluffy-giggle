@@ -5,6 +5,7 @@ export function createLayout(authButton: HTMLElement) {
   const nav = createElement('nav', { className: 'nav-links', attrs: { 'aria-label': 'Primary' } },
     createElement('a', { 'data-link': '', href: '/', className: 'nav-link' }, 'Home'),
     createElement('a', { 'data-link': '', href: '/chat/general', className: 'nav-link' }, 'General Chat'),
+    createElement('a', { 'data-link': '', href: '/profile', className: 'nav-link' }, 'Profile'),
   );
   const header = createElement('header', { className: 'site-header' },
     createElement('a', { href: '/', 'data-link': '', className: 'brand' }, 'Local LLM'),

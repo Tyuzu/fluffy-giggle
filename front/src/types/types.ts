@@ -27,14 +27,20 @@ export type RouteDef = {
 };
 
 export type AppEvents = {
-  'auth:login': { token: string; user?: unknown };
+  'auth:login': { token: string; user?: User };
   'auth:logout': void;
   'auth:unauthorized': void;
   notify: { type?: 'success' | 'error' | 'info'; message: string };
   'route:navigated': RouteContext;
 };
 
+export type User = {
+  id: string;
+  email: string;
+  username: string;
+};
+
 export type AppState = {
   token: string | null;
-  user: unknown;
+  user: User | null;
 };

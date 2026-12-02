@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"strings"
 	"time"
 
 	baseStore "base-backend/internal/store"
@@ -16,6 +17,7 @@ import (
 
 var ErrInvalidCredentials = errors.New("invalid credentials")
 var ErrRefreshToken = errors.New("invalid refresh token")
+var ErrInvalidProfile = errors.New("invalid profile fields")
 
 type User struct {
 	ID           string `json:"id"`
@@ -143,6 +145,48 @@ func (s *Service) issueAccessToken(user *User) string {
 	})
 	raw, _ := token.SignedString(s.secret)
 	return raw
+}
+
+func (s *Service) GetProfile(ctx context.Context, userID string) (*User, error) {
+	stored, err := s.users.FindByID(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	return &User{ID: stored.ID, Email: stored.Email, Username: stored.Username}, nil
+}
+
+func (s *Service) UpdateProfile(ctx context.Context, userID, email, username, password string) (*User, error) {
+	email = strings.TrimSpace(email)
+	username = strings.TrimSpace(username)
+	if email == "" || len(username) < 3 {
+		return nil, ErrInvalidProfile
+	}
+
+	stored, err := s.users.FindByID(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	passwordHash := stored.PasswordHash
+	if password != "" {
+		if len(password) < 8 {
+			return nil, ErrInvalidProfile
+		}
+		hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+		if err != nil {
+			return nil, err
+		}
+		passwordHash = string(hash)
+	}
+
+	updated, err := s.users.Update(ctx, userID, email, username, passwordHash)
+	if err != nil {
+		return nil, err
+	}
+	return &User{ID: updated.ID, Email: updated.Email, Username: updated.Username}, nil
+}
+
+func (s *Service) DeleteProfile(ctx context.Context, userID string) error {
+	return s.users.Delete(ctx, userID)
 }
 
 func refreshKey(raw string) string {

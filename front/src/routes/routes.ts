@@ -35,6 +35,14 @@ export function createRoutes(deps: RoutesDeps): RouteDef[] {
         })),
     },
     {
+      path: '/profile',
+      guards: [authGuard],
+      load: () =>
+        import('../pages/profile').then((module) => ({
+          mount: module.createMount({ auth: deps.auth, store: deps.store, bus: deps.bus, router: deps.router }),
+        })),
+    },
+    {
       path: '/chat/:roomId',
       guards: [authGuard],
       keepCacheOnLeave: true,
