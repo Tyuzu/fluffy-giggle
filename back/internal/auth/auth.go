@@ -147,8 +147,11 @@ func (s *Service) issueAccessToken(user *User) string {
 	return raw
 }
 
-func (s *Service) GetProfile(ctx context.Context, userID string) (*User, error) {
-	stored, err := s.users.FindByID(ctx, userID)
+func (s *Service) GetProfile(ctx context.Context, identifier string) (*User, error) {
+	stored, err := s.users.FindByIdentifier(ctx, identifier)
+	if errors.Is(err, baseStore.ErrNotFound) {
+		stored, err = s.users.FindByID(ctx, identifier)
+	}
 	if err != nil {
 		return nil, err
 	}

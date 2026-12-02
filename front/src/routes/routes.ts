@@ -59,7 +59,7 @@ export function createRoutes(deps: RoutesDeps): RouteDef[] {
         })),
     },
     {
-      path: '/users/:userId/profile',
+      path: '/users/:username/profile',
       guards: [authGuard],
       load: () =>
         import('../pages/publicProfile').then((module) => ({

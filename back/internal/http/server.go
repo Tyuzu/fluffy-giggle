@@ -67,7 +67,7 @@ func (s *Server) routes() {
 	s.router.POST("/api/auth/refresh", s.refresh)
 	s.router.POST("/api/auth/logout", s.logout)
 	s.router.GET("/api/auth/me", s.requireAuth(s.me))
-	s.router.GET("/api/users/:userId/profile", s.requireAuth(s.publicProfile))
+	s.router.GET("/api/users/:username/profile", s.requireAuth(s.publicProfile))
 	s.router.PATCH("/api/auth/me", s.requireAuth(s.updateProfile))
 	s.router.DELETE("/api/auth/me", s.requireAuth(s.deleteProfile))
 	s.router.GET("/api/chat/rooms/:roomId/messages", s.requireAuth(s.messages))
@@ -297,7 +297,7 @@ func (s *Server) deleteProfile(w http.ResponseWriter, r *http.Request, _ httprou
 }
 
 func (s *Server) publicProfile(w http.ResponseWriter, r *http.Request, params httprouter.Params) {
-	user, err := s.auth.GetProfile(r.Context(), params.ByName("userId"))
+	user, err := s.auth.GetProfile(r.Context(), params.ByName("username"))
 	if errors.Is(err, baseStore.ErrNotFound) {
 		writeError(w, http.StatusNotFound, "profile not found")
 		return

@@ -10,8 +10,8 @@ export type PublicProfileDeps = {
 
 export function createMount(deps: PublicProfileDeps) {
   return (target: HTMLElement, ctx: RouteContext): void => {
-    const userId = ctx.params.userId;
-    if (!userId) {
+    const username = ctx.params.username;
+    if (!username) {
       clearAndMount(target, createElement('section', { className: 'empty-state' },
         createElement('h1', null, 'Profile unavailable'),
         createElement('a', { 'data-link': '', href: '/', className: 'secondary-button' }, 'Back home'),
@@ -24,7 +24,7 @@ export function createMount(deps: PublicProfileDeps) {
       createElement('h1', null, 'Profile'),
     ));
 
-    void deps.auth.getPublicProfile(userId).then(({ user }) => {
+    void deps.auth.getPublicProfile(username).then(({ user }) => {
       clearAndMount(target, createElement('section', { className: 'profile-card' },
         createElement('div', null,
           createElement('p', { className: 'eyebrow' }, 'User profile'),

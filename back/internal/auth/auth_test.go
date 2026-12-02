@@ -58,7 +58,7 @@ func TestGetProfile(t *testing.T) {
 	service, users := newProfileTestService()
 	users.user = baseStore.User{ID: "1", Email: "old@example.com", Username: "oldname", PasswordHash: "hash"}
 
-	profile, err := service.GetProfile(context.Background(), "1")
+	profile, err := service.GetProfile(context.Background(), "oldname")
 	if err != nil {
 		t.Fatal(err)
 	}

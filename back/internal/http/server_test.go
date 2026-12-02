@@ -222,7 +222,7 @@ func TestPublicProfileEndpoint(t *testing.T) {
 		User  auth.User `json:"user"`
 	}](t, signup)
 
-	profile := performRequest(server, http.MethodGet, "/api/users/"+signupBody.User.ID+"/profile", "", signupBody.Token)
+	profile := performRequest(server, http.MethodGet, "/api/users/person/profile", "", signupBody.Token)
 	if profile.Code != http.StatusOK {
 		t.Fatalf("public profile status=%d body=%s", profile.Code, profile.Body.String())
 	}
