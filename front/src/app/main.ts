@@ -51,8 +51,8 @@ const apiSystem = createApiSystem({
 });
 apiSystem.use(loggingMiddleware);
 
-const api = apiSystem.createClient('/api');
-const chatApi = apiSystem.createClient('/api/chat');
+const api = apiSystem.createClient('/api', { credentials: 'include' });
+const chatApi = apiSystem.createClient('/api/chat', { credentials: 'include' });
 
 const authService = createAuthService(api);
 const chatService = createChatService(chatApi);
@@ -65,10 +65,12 @@ const authButton = createAuthButton({
   initialAuthenticated: Boolean(store.getState().token),
   onLogin: () => { void router.navigate('/login'); },
   onLogout: () => {
-    store.setState((prev) => ({ ...prev, token: null, user: null }));
-    bus.emit('auth:logout', undefined);
-    bus.emit('notify', { type: 'info', message: 'Signed out' });
-    void router.navigate('/', true);
+    void authService.logout().finally(() => {
+      store.setState((prev) => ({ ...prev, token: null, user: null }));
+      bus.emit('auth:logout', undefined);
+      bus.emit('notify', { type: 'info', message: 'Signed out' });
+      void router.navigate('/', true);
+    });
   },
 });
 const layout = createLayout(authButton.el);
@@ -114,6 +116,16 @@ router = createRouter({
   },
   onNavigated: (ctx) => bus.emit('route:navigated', ctx),
 });
+
+void authService.me()
+  .then((session) => {
+    if (!session.token) return;
+    store.setState((prev) => ({ ...prev, token: session.token, user: session.user }));
+    bus.emit('auth:login', { token: session.token, user: session.user });
+  })
+  .catch(() => {
+    // No valid browser session yet.
+  });
 
 bus.on('auth:login', ({ token, user }) => {
   store.setState((prev) => ({ ...prev, token, user: user ?? prev.user }));

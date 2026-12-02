@@ -1,0 +1,227 @@
+package httpapi
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strings"
+	"time"
+
+	"base-backend/internal/auth"
+	"base-backend/internal/chat"
+	"base-backend/internal/config"
+
+	"github.com/julienschmidt/httprouter"
+)
+
+const (
+	accessCookieName  = "access_token"
+	refreshCookieName = "refresh_token"
+)
+
+type Server struct {
+	router *httprouter.Router
+	auth   *auth.Service
+	chat   *chat.Service
+	config config.Config
+}
+
+func New(cfg config.Config, authService *auth.Service, chatService *chat.Service) *Server {
+	s := &Server{router: httprouter.New(), auth: authService, chat: chatService, config: cfg}
+	s.routes()
+	return s
+}
+
+func (s *Server) Handler() http.Handler { return s.router }
+
+func (s *Server) routes() {
+	s.router.POST("/api/auth/signup", s.signup)
+	s.router.POST("/api/auth/login", s.login)
+	s.router.POST("/api/auth/refresh", s.refresh)
+	s.router.POST("/api/auth/logout", s.logout)
+	s.router.GET("/api/auth/me", s.requireAuth(s.me))
+	s.router.GET("/api/chat/rooms/:roomId/messages", s.requireAuth(s.messages))
+}
+
+func writeJSON(w http.ResponseWriter, status int, value any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(value)
+}
+
+func writeError(w http.ResponseWriter, status int, message string) {
+	writeJSON(w, status, map[string]string{"error": message})
+}
+
+func decodeJSON(w http.ResponseWriter, r *http.Request, target any) bool {
+	decoder := json.NewDecoder(r.Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(target); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid JSON")
+		return false
+	}
+	return true
+}
+
+func (s *Server) signup(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
+	var input struct {
+		Email    string `json:"email"`
+		Username string `json:"username"`
+		Password string `json:"password"`
+	}
+	if !decodeJSON(w, r, &input) {
+		return
+	}
+	user, access, err := s.auth.Signup(r.Context(), input.Email, input.Username, input.Password)
+	if err != nil {
+		writeError(w, http.StatusConflict, err.Error())
+		return
+	}
+	s.setAccessCookie(w, access)
+	if err := s.setRefreshCookie(r.Context(), w, user.ID); err != nil {
+		writeError(w, http.StatusInternalServerError, "could not create refresh token")
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"token": access, "user": user})
+}
+
+func (s *Server) login(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
+	var input struct {
+		Identifier string `json:"identifier"`
+		Password   string `json:"password"`
+	}
+	if !decodeJSON(w, r, &input) {
+		return
+	}
+	user, access, err := s.auth.Login(r.Context(), input.Identifier, input.Password)
+	if err != nil {
+		writeError(w, http.StatusUnauthorized, "invalid credentials")
+		return
+	}
+	s.setAccessCookie(w, access)
+	if err := s.setRefreshCookie(r.Context(), w, user.ID); err != nil {
+		writeError(w, http.StatusInternalServerError, "could not create refresh token")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"token": access, "user": user})
+}
+
+func (s *Server) refresh(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
+	cookie, err := r.Cookie(refreshCookieName)
+	if err != nil {
+		writeError(w, http.StatusUnauthorized, "missing refresh token")
+		return
+	}
+	user, access, nextRaw, err := s.auth.RotateRefreshToken(r.Context(), cookie.Value)
+	if err != nil {
+		s.clearSessionCookies(w)
+		writeError(w, http.StatusUnauthorized, "invalid refresh token")
+		return
+	}
+	s.setAccessCookie(w, access)
+	s.setRefreshCookieValue(w, nextRaw)
+	writeJSON(w, http.StatusOK, map[string]any{"token": access, "user": user})
+}
+
+func (s *Server) logout(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
+	if cookie, err := r.Cookie(refreshCookieName); err == nil {
+		_ = s.auth.RevokeRefreshToken(r.Context(), cookie.Value)
+	}
+	s.clearSessionCookies(w)
+	writeJSON(w, http.StatusOK, map[string]bool{"loggedOut": true})
+}
+
+func (s *Server) me(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
+	user, err := s.authFromRequest(r)
+	if err != nil {
+		writeError(w, http.StatusUnauthorized, "invalid session")
+		return
+	}
+	token := ""
+	if header := r.Header.Get("Authorization"); header != "" {
+		parts := strings.Fields(header)
+		if len(parts) == 2 {
+			token = parts[1]
+		}
+	} else if cookie, err := r.Cookie(accessCookieName); err == nil {
+		token = cookie.Value
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"token": token, "user": user})
+}
+
+func (s *Server) messages(w http.ResponseWriter, r *http.Request, params httprouter.Params) {
+	_ = r
+	writeJSON(w, http.StatusOK, map[string]any{"messages": s.chat.Messages(params.ByName("roomId"))})
+}
+
+func (s *Server) requireAuth(next httprouter.Handle) httprouter.Handle {
+	return func(w http.ResponseWriter, r *http.Request, params httprouter.Params) {
+		if _, err := s.authFromRequest(r); err != nil {
+			writeError(w, http.StatusUnauthorized, "invalid session")
+			return
+		}
+		next(w, r, params)
+	}
+}
+
+func (s *Server) authFromRequest(r *http.Request) (*auth.User, error) {
+	header := r.Header.Get("Authorization")
+	parts := strings.Fields(header)
+	if len(parts) == 2 && strings.EqualFold(parts[0], "Bearer") {
+		return s.auth.ValidateAccessToken(r.Context(), parts[1])
+	}
+	cookie, err := r.Cookie(accessCookieName)
+	if err != nil {
+		return nil, err
+	}
+	return s.auth.ValidateAccessToken(r.Context(), cookie.Value)
+}
+
+func (s *Server) setAccessCookie(w http.ResponseWriter, raw string) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     accessCookieName,
+		Value:    raw,
+		Path:     "/",
+		HttpOnly: true,
+		Secure:   s.config.SecureCookies,
+		SameSite: http.SameSiteLaxMode,
+		Expires:  time.Now().Add(s.config.AccessTokenTTL),
+		MaxAge:   int(s.config.AccessTokenTTL.Seconds()),
+	})
+}
+
+func (s *Server) setRefreshCookie(ctx context.Context, w http.ResponseWriter, userID string) error {
+	raw, err := s.auth.IssueRefreshToken(ctx, userID)
+	if err != nil {
+		return err
+	}
+	s.setRefreshCookieValue(w, raw)
+	return nil
+}
+
+func (s *Server) setRefreshCookieValue(w http.ResponseWriter, raw string) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     refreshCookieName,
+		Value:    raw,
+		Path:     "/api/auth",
+		HttpOnly: true,
+		Secure:   s.config.SecureCookies,
+		SameSite: http.SameSiteLaxMode,
+		Expires:  time.Now().Add(s.config.RefreshTokenTTL),
+		MaxAge:   int(s.config.RefreshTokenTTL.Seconds()),
+	})
+}
+
+func (s *Server) clearSessionCookies(w http.ResponseWriter) {
+	expires := time.Unix(1, 0)
+	for _, cookie := range []http.Cookie{
+		{Name: accessCookieName, Path: "/", HttpOnly: true, Secure: s.config.SecureCookies, SameSite: http.SameSiteLaxMode, Expires: expires, MaxAge: -1},
+		{Name: refreshCookieName, Path: "/api/auth", HttpOnly: true, Secure: s.config.SecureCookies, SameSite: http.SameSiteLaxMode, Expires: expires, MaxAge: -1},
+	} {
+		copied := cookie
+		http.SetCookie(w, &copied)
+	}
+}
+
+var _ = errors.Is
