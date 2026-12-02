@@ -58,6 +58,14 @@ export function createRoutes(deps: RoutesDeps): RouteDef[] {
           mount: module.createMount({ auth: deps.auth, store: deps.store, bus: deps.bus, router: deps.router }),
         })),
     },
+    {
+      path: '/users/:userId/profile',
+      guards: [authGuard],
+      load: () =>
+        import('../pages/publicProfile').then((module) => ({
+          mount: module.createMount({ auth: deps.auth, router: deps.router }),
+        })),
+    },
     { path: '*', load: () => import('../pages/notFound') },
   ];
 }

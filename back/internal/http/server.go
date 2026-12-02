@@ -11,6 +11,7 @@ import (
 	"base-backend/internal/auth"
 	"base-backend/internal/chat"
 	"base-backend/internal/config"
+	baseStore "base-backend/internal/store"
 
 	"github.com/julienschmidt/httprouter"
 )
@@ -66,6 +67,7 @@ func (s *Server) routes() {
 	s.router.POST("/api/auth/refresh", s.refresh)
 	s.router.POST("/api/auth/logout", s.logout)
 	s.router.GET("/api/auth/me", s.requireAuth(s.me))
+	s.router.GET("/api/users/:userId/profile", s.requireAuth(s.publicProfile))
 	s.router.PATCH("/api/auth/me", s.requireAuth(s.updateProfile))
 	s.router.DELETE("/api/auth/me", s.requireAuth(s.deleteProfile))
 	s.router.GET("/api/chat/rooms/:roomId/messages", s.requireAuth(s.messages))
@@ -292,6 +294,22 @@ func (s *Server) deleteProfile(w http.ResponseWriter, r *http.Request, _ httprou
 	}
 	s.clearSessionCookies(w)
 	writeJSON(w, http.StatusOK, map[string]bool{"deleted": true})
+}
+
+func (s *Server) publicProfile(w http.ResponseWriter, r *http.Request, params httprouter.Params) {
+	user, err := s.auth.GetProfile(r.Context(), params.ByName("userId"))
+	if errors.Is(err, baseStore.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "profile not found")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not load profile")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"user": map[string]string{
+		"id":       user.ID,
+		"username": user.Username,
+	}})
 }
 
 var _ = errors.Is

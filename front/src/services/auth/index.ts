@@ -31,11 +31,20 @@ export type SessionResult = {
 export type LogoutResult = { loggedOut: boolean };
 export type DeleteResult = { deleted: boolean };
 
+export type PublicProfile = {
+  id: string;
+  username: string;
+};
+
 export type AuthService = {
   login: (credentials: LoginCredentials) => Promise<AuthResult>;
   signup: (credentials: SignupCredentials) => Promise<AuthResult>;
   me: () => Promise<SessionResult>;
   updateProfile: (profile: ProfileUpdate) => Promise<{ user: User }>;
+
+  /** Get a public profile by user ID */
+  getPublicProfile: (userId: string) => Promise<{ user: PublicProfile }>;
+
   deleteProfile: () => Promise<DeleteResult>;
   logout: () => Promise<LogoutResult>;
 };
@@ -46,6 +55,7 @@ export function createAuthService(api: ApiClient): AuthService {
     signup: (credentials) => api.post<AuthResult>('/auth/signup', credentials, { credentials: 'include' }),
     me: () => api.get<SessionResult>('/auth/me', { credentials: 'include' }),
     updateProfile: (profile) => api.patch<{ user: User }>('/auth/me', profile, { credentials: 'include' }),
+    getPublicProfile: (userId) => api.get<{ user: PublicProfile }>(`/users/${encodeURIComponent(userId)}/profile`, { credentials: 'include' }),
     deleteProfile: () => api.delete<DeleteResult>('/auth/me', undefined, { credentials: 'include' }),
     logout: () => api.post<LogoutResult>('/auth/logout', undefined, { credentials: 'include' }),
   };

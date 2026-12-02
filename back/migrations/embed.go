@@ -11,6 +11,34 @@ import (
 var files embed.FS
 
 func Apply(db *sql.DB) error {
+	var hasNameColumn bool
+	if err := db.QueryRow(`SELECT EXISTS (
+		SELECT 1
+		FROM information_schema.columns
+		WHERE table_schema = current_schema()
+		  AND table_name = 'schema_migrations'
+		  AND column_name = 'name'
+	)`).Scan(&hasNameColumn); err != nil {
+		return err
+	}
+
+	if !hasNameColumn {
+		var tableExists bool
+		if err := db.QueryRow(`SELECT EXISTS (
+			SELECT 1
+			FROM information_schema.tables
+			WHERE table_schema = current_schema()
+			  AND table_name = 'schema_migrations'
+		)`).Scan(&tableExists); err != nil {
+			return err
+		}
+		if tableExists {
+			if _, err := db.Exec(`DROP TABLE schema_migrations`); err != nil {
+				return fmt.Errorf("reset incompatible schema_migrations table: %w", err)
+			}
+		}
+	}
+
 	if _, err := db.Exec(`CREATE TABLE IF NOT EXISTS schema_migrations (
 		name TEXT PRIMARY KEY,
 		applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()

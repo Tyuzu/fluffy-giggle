@@ -204,3 +204,34 @@ func TestUnauthorizedAndInvalidEndpoints(t *testing.T) {
 		t.Fatalf("unauthorized update status=%d", response.Code)
 	}
 }
+
+func TestPublicProfileEndpoint(t *testing.T) {
+	server, _ := newEndpointServer()
+
+	signup := performRequest(server, http.MethodPost, "/api/auth/signup", `{"email":"person@example.com","username":"person","password":"password1"}`, "")
+	if signup.Code != http.StatusCreated {
+		t.Fatalf("signup status=%d body=%s", signup.Code, signup.Body.String())
+	}
+
+	var signupBody struct {
+		Token string    `json:"token"`
+		User  auth.User `json:"user"`
+	}
+	signupBody = decodeResponse[struct {
+		Token string    `json:"token"`
+		User  auth.User `json:"user"`
+	}](t, signup)
+
+	profile := performRequest(server, http.MethodGet, "/api/users/"+signupBody.User.ID+"/profile", "", signupBody.Token)
+	if profile.Code != http.StatusOK {
+		t.Fatalf("public profile status=%d body=%s", profile.Code, profile.Body.String())
+	}
+	if strings.Contains(profile.Body.String(), "person@example.com") {
+		t.Fatal("public profile leaked email address")
+	}
+
+	missing := performRequest(server, http.MethodGet, "/api/users/missing/profile", "", signupBody.Token)
+	if missing.Code != http.StatusNotFound {
+		t.Fatalf("missing profile status=%d body=%s", missing.Code, missing.Body.String())
+	}
+}
