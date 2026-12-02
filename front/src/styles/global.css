@@ -1,0 +1,46 @@
+@import './tokens.css';
+
+* { box-sizing: border-box; }
+html { min-height: 100%; }
+body { margin: 0; min-width: 320px; min-height: 100vh; font-family: var(--font-sans); color: var(--color-text); background: radial-gradient(circle at 20% 0%, #182038 0, transparent 32rem), var(--color-bg); }
+button, input { font: inherit; }
+a { color: inherit; }
+.app-shell { min-height: 100vh; }
+.site-header { height: 72px; display:flex; align-items:center; gap:var(--space-8); padding:0 clamp(1rem, 4vw, 3.5rem); border-bottom:1px solid var(--color-border); background:rgba(9,11,16,.82); backdrop-filter:blur(16px); }
+.brand { font-weight:800; letter-spacing:-.03em; text-decoration:none; }
+.nav-links { display:flex; gap:.25rem; flex:1; }
+.nav-link { padding:.65rem .85rem; border-radius:var(--radius-sm); color:var(--color-muted); text-decoration:none; }
+.nav-link:hover { color:var(--color-text); background:var(--color-panel); }
+.auth-button, .primary-button, .secondary-button { border:1px solid var(--color-border); border-radius:var(--radius-sm); padding:.72rem 1rem; cursor:pointer; text-decoration:none; }
+.auth-button, .primary-button { color:#07101f; background:var(--color-accent); border-color:transparent; font-weight:750; }
+.auth-button:hover, .primary-button:hover { background:var(--color-accent-hover); }
+.secondary-button { color:var(--color-text); background:var(--color-panel); }
+.route-outlet { min-height:calc(100vh - 72px); display:grid; place-items:center; padding:clamp(1.5rem,5vw,5rem); }
+.hero { max-width:760px; text-align:center; }
+.hero h1 { margin:.25rem 0 1rem; font-size:clamp(2.5rem,7vw,5.5rem); line-height:.96; letter-spacing:-.065em; }
+.hero-copy { max-width:570px; margin:0 auto 2rem; color:var(--color-muted); font-size:1.08rem; line-height:1.7; }
+.eyebrow { margin:0 0 .5rem; color:var(--color-accent); font-size:.78rem; font-weight:800; text-transform:uppercase; letter-spacing:.16em; }
+.hero-actions { display:flex; justify-content:center; gap:.75rem; }
+.login-card { width:min(420px,100%); display:grid; gap:1.25rem; padding:clamp(1.25rem,4vw,2.25rem); border:1px solid var(--color-border); border-radius:var(--radius-lg); background:var(--color-panel); box-shadow:0 24px 80px rgba(0,0,0,.28); }
+.login-card h1 { margin:0; }
+.field { display:grid; gap:.5rem; color:var(--color-muted); font-size:.9rem; }
+.field input { width:100%; border:1px solid var(--color-border); border-radius:var(--radius-sm); padding:.85rem 1rem; color:var(--color-text); background:var(--color-bg); outline:none; }
+.field input:focus { border-color:var(--color-accent); }
+.chat-room { width:min(760px,100%); min-height:420px; border:1px solid var(--color-border); border-radius:var(--radius-lg); background:var(--color-panel); overflow:hidden; }
+.chat-header { padding:1.5rem; border-bottom:1px solid var(--color-border); }
+.chat-header h1 { margin:0; }
+.chat-status, .message-list { padding:1.5rem; }
+.message { border-bottom:1px solid var(--color-border); padding:.75rem 0; }
+.message strong { color:var(--color-accent); }
+.message p { margin:.35rem 0 0; }
+.empty-state { text-align:center; }
+.empty-code { color:var(--color-accent); font-size:5rem; font-weight:900; }
+.toast-region { position:fixed; right:1.25rem; bottom:1.25rem; z-index:20; display:grid; gap:.75rem; }
+.toast { min-width:min(340px,calc(100vw - 2.5rem)); display:flex; justify-content:space-between; align-items:center; gap:1rem; padding:.85rem 1rem; border:1px solid var(--color-border); border-radius:var(--radius-md); background:var(--color-panel-strong); box-shadow:0 16px 48px rgba(0,0,0,.35); }
+.toast-error { border-left:3px solid var(--color-error); }
+.toast-success { border-left:3px solid var(--color-success); }
+.toast-dismiss { border:0; color:var(--color-muted); background:transparent; cursor:pointer; font-size:1.2rem; }
+.form-footer { margin: 0; color: var(--color-muted); text-align: center; font-size: .92rem; }
+.text-link { color: var(--color-accent); font-weight: 700; text-decoration: none; }
+.text-link:hover { text-decoration: underline; }
+@media (max-width:660px) { .site-header { height:auto; min-height:72px; flex-wrap:wrap; gap:.5rem; padding:.75rem 1rem; } .nav-links { order:3; width:100%; flex-basis:100%; } .auth-button { margin-left:auto; } .hero-actions { flex-direction:column; } }

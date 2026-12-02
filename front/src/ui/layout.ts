@@ -1,0 +1,21 @@
+import { createElement } from '../core/dom';
+
+export function createLayout(authButton: HTMLElement) {
+  const outlet = createElement('main', { id: 'app', className: 'route-outlet', attrs: { role: 'main' } });
+  const nav = createElement('nav', { className: 'nav-links', attrs: { 'aria-label': 'Primary' } },
+    createElement('a', { 'data-link': '', href: '/', className: 'nav-link' }, 'Home'),
+    createElement('a', { 'data-link': '', href: '/chat/general', className: 'nav-link' }, 'General Chat'),
+  );
+  const header = createElement('header', { className: 'site-header' },
+    createElement('a', { href: '/', 'data-link': '', className: 'brand' }, 'Local LLM'),
+    nav,
+    authButton,
+  );
+  const root = createElement('div', { className: 'app-shell' }, header, outlet);
+
+  return {
+    root,
+    outlet,
+    destroy: () => root.remove(),
+  };
+}
