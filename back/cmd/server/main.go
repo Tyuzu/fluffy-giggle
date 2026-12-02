@@ -11,6 +11,7 @@ import (
 	httpapi "base-backend/internal/http"
 	"base-backend/internal/store/postgres"
 	"base-backend/internal/store/redis"
+	"base-backend/migrations"
 )
 
 func main() {
@@ -23,16 +24,8 @@ func main() {
 		log.Fatal("PostgreSQL: ", err)
 	}
 	defer db.Close()
-	if _, err := db.ExecContext(context.Background(), `CREATE TABLE IF NOT EXISTS users (
-		userid TEXT PRIMARY KEY,
-		email TEXT UNIQUE,
-		username TEXT,
-		password_hash TEXT,
-		role TEXT NOT NULL DEFAULT 'user',
-		created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-		updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-	)`); err != nil {
-		log.Fatal("PostgreSQL migration: ", err)
+	if err := migrations.Apply(db); err != nil {
+		log.Fatal("PostgreSQL migrations: ", err)
 	}
 
 	redisClient := redis.NewClient(cfg.RedisAddr, cfg.RedisPassword, cfg.RedisDB)

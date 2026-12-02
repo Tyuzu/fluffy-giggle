@@ -7,13 +7,18 @@ cd back
 docker compose up -d postgres redis
 ```
 
-Run:
+Restore environment setup instructions:
 
 ```powershell
 cd back
 copy .env.example .env
-# Load variables in PowerShell, for example:
-Get-Content .env | ForEach-Object { if ($_ -match '^([^#][^=]+)=(.*)$') { [Environment]::SetEnvironmentVariable($Matches[1], $Matches[2], 'Process') } }
+go run ./cmd/server
+```
+
+Run:
+
+```powershell
+cd back
 go run ./cmd/server
 ```
 
@@ -27,3 +32,5 @@ Endpoints:
 - `GET /api/chat/rooms/:roomId/messages`
 
 PostgreSQL stores users. Redis stores refresh-session keys. JWT access tokens are short-lived; refresh tokens are opaque, hashed, rotating values stored in Redis and delivered in HTTP-only cookies.
+
+Environment variables are loaded automatically from `.env` using godotenv. SQL files in `migrations/` are embedded and applied once at startup, tracked in `schema_migrations`. Set `CORS_ORIGINS` to a comma-separated list of allowed frontend origins.

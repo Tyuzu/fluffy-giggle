@@ -4,7 +4,10 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 	"time"
+
+	"github.com/joho/godotenv"
 )
 
 type Config struct {
@@ -13,6 +16,7 @@ type Config struct {
 	AccessTokenTTL  time.Duration
 	RefreshTokenTTL time.Duration
 	SecureCookies   bool
+	CORSOrigins     []string
 	DatabaseURL     string
 	RedisAddr       string
 	RedisPassword   string
@@ -20,6 +24,11 @@ type Config struct {
 }
 
 func Load() (Config, error) {
+	// Existing process variables take precedence over values in .env.
+	if err := godotenv.Load(); err != nil && !os.IsNotExist(err) {
+		return Config{}, fmt.Errorf("load .env: %w", err)
+	}
+
 	accessTTL, err := parseDuration("ACCESS_TOKEN_TTL", 15*time.Minute)
 	if err != nil {
 		return Config{}, err
@@ -50,17 +59,33 @@ func Load() (Config, error) {
 	if err != nil {
 		redisDB = 0
 	}
+	corsOrigins := parseList(os.Getenv("CORS_ORIGINS"), []string{"https://localhost:5173"})
+
 	return Config{
 		Addr:            addr,
 		JWTSecret:       []byte(secret),
 		AccessTokenTTL:  accessTTL,
 		RefreshTokenTTL: refreshTTL,
 		SecureCookies:   secure,
+		CORSOrigins:     corsOrigins,
 		DatabaseURL:     databaseURL,
 		RedisAddr:       redisAddr,
 		RedisPassword:   redisPassword,
 		RedisDB:         redisDB,
 	}, nil
+}
+
+func parseList(value string, fallback []string) []string {
+	var items []string
+	for _, item := range strings.Split(value, ",") {
+		if item = strings.TrimSpace(item); item != "" {
+			items = append(items, item)
+		}
+	}
+	if len(items) == 0 {
+		return fallback
+	}
+	return items
 }
 
 func parseDuration(name string, fallback time.Duration) (time.Duration, error) {
