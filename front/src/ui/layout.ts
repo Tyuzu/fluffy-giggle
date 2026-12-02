@@ -6,6 +6,9 @@ export function createLayout(authButton: HTMLElement) {
     createElement('a', { 'data-link': '', href: '/', className: 'nav-link' }, 'Home'),
     createElement('a', { 'data-link': '', href: '/chat/general', className: 'nav-link' }, 'General Chat'),
     createElement('a', { 'data-link': '', href: '/profile', className: 'nav-link' }, 'Profile'),
+    createElement('a', { 'data-link': '', href: '/marketplace', className: 'nav-link' }, 'Marketplace'),
+    createElement('a', { 'data-link': '', href: '/events', className: 'nav-link' }, 'Events'),
+    createElement('a', { 'data-link': '', href: '/purchases', className: 'nav-link' }, 'Purchases'),
   );
   const header = createElement('header', { className: 'site-header' },
     createElement('a', { href: '/', 'data-link': '', className: 'brand' }, 'Local LLM'),

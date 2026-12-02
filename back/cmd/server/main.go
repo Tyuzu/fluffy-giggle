@@ -9,6 +9,7 @@ import (
 	"base-backend/internal/chat"
 	"base-backend/internal/config"
 	httpapi "base-backend/internal/http"
+	"base-backend/internal/marketplace"
 	"base-backend/internal/store/postgres"
 	"base-backend/internal/store/redis"
 	"base-backend/migrations"
@@ -38,7 +39,8 @@ func main() {
 	refreshStore := redis.New(redisClient)
 	authService := auth.New(cfg.JWTSecret, cfg.AccessTokenTTL, cfg.RefreshTokenTTL, userStore, refreshStore)
 	chatService := chat.New()
-	server := httpapi.New(cfg, authService, chatService)
+	marketplaceService := marketplace.New(db)
+	server := httpapi.New(cfg, authService, chatService, marketplaceService)
 
 	log.Printf("Go API listening on %s", cfg.Addr)
 	if err := http.ListenAndServe(cfg.Addr, server.Handler()); err != nil {

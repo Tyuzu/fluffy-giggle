@@ -4,6 +4,7 @@ import type { Router } from './router';
 import type { AppEvents, AppState, RouteDef, RouteGuard } from '../types/types';
 import type { AuthService } from '../services/auth';
 import type { ChatService } from '../services/chat';
+import type { MarketplaceService } from '../services/marketplace';
 import { createRouteMiddlewarePipeline } from './routeMiddleware';
 import { createLogRouteMiddleware } from './routeHandlers';
 
@@ -15,6 +16,7 @@ export type RoutesDeps = {
   store: Store<AppState>;
   bus: PubSub<AppEvents>;
   router: Router;
+  marketplace: MarketplaceService;
 };
 
 export function createRoutes(deps: RoutesDeps): RouteDef[] {
@@ -64,6 +66,30 @@ export function createRoutes(deps: RoutesDeps): RouteDef[] {
       load: () =>
         import('../pages/publicProfile').then((module) => ({
           mount: module.createMount({ auth: deps.auth, router: deps.router }),
+        })),
+    },
+    {
+      path: '/marketplace',
+      guards: [authGuard],
+      load: () =>
+        import('../pages/marketplace').then((module) => ({
+          mount: module.createMount(deps.marketplace),
+        })),
+    },
+    {
+      path: '/events',
+      guards: [authGuard],
+      load: () =>
+        import('../pages/events').then((module) => ({
+          mount: module.createMount(deps.marketplace),
+        })),
+    },
+    {
+      path: '/purchases',
+      guards: [authGuard],
+      load: () =>
+        import('../pages/purchases').then((module) => ({
+          mount: module.createMount(deps.marketplace),
         })),
     },
     { path: '*', load: () => import('../pages/notFound') },

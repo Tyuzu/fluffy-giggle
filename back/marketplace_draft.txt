@@ -1,0 +1,59 @@
+package httpapi
+
+import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"base-backend/internal/marketplace"
+
+	"github.com/julienschmidt/httprouter"
+)
+
+func (s *Server) routesMarketplace() {
+	s.router.GET("/api/marketplace/merchandise", s.requireAuth(s.listMerchandise))
+	s.router.POST("/api/marketplace/merchandise", s.requireAuth(s.createMerchandise))
+	s.router.PATCH("/api/marketplace/merchandise/:id", s.requireAuth(s.updateMerchandise))
+	s.router.DELETE("/api/marketplace/merchandise/:id", s.requireAuth(s.deleteMerchandise))
+	s.router.GET("/api/events", s.requireAuth(s.listEvents))
+	s.router.POST("/api/events", s.requireAuth(s.createEvent))
+	s.router.PATCH("/api/events/:id", s.requireAuth(s.updateEvent))
+	s.router.DELETE("/api/events/:id", s.requireAuth(s.deleteEvent))
+	s.router.GET("/api/events/:id/tickets", s.requireAuth(s.listTickets))
+	s.router.POST("/api/events/:id/tickets", s.requireAuth(s.createTicketType))
+	s.router.POST("/api/checkout", s.requireAuth(s.createCheckout))
+	s.router.GET("/api/purchases", s.requireAuth(s.myPurchases))
+	s.router.POST("/api/webhooks/stripe", s.stripeWebhook)
+	s.router.GET("/api/live", s.live.serve)
+}
+
+func currentUser(s *Server, r *http.Request) (string, bool) {
+	user, err := s.authFromRequest(r)
+	return user.ID, err == nil
+}
+
+func (s *Server) listMerchandise(w http.ResponseWriter, r *http.Request, _ httprouter.Params) { if s.marketplace == nil { writeJSON(w, 200, map[string]any{"items": []any{}}); return }; v,err:=s.marketplace.ListMerchandise(r.Context()); if err!=nil{writeError(w,500,"could not load merchandise");return}; writeJSON(w,200,map[string]any{"items":v}) }
+func (s *Server) createMerchandise(w http.ResponseWriter,r *http.Request,_ httprouter.Params){uid,ok:=currentUser(s,r);if !ok{writeError(w,401,"invalid session");return};var in struct{Name,Description,Currency,ImageURL string `json:"-"`;Name2,Description2 string `json:"name"`};_ = in
+	var body struct{Name string `json:"name"`;Description string `json:"description"`;Currency string `json:"currency"`;ImageURL string `json:"imageUrl"`;PriceCents,Inventory int `json:"priceCents"`};if !decodeJSON(w,r,&body){return};if body.Currency==""{body.Currency="usd"};v,err:=s.marketplace.CreateMerchandise(r.Context(),uid,body.Name,body.Description,body.Currency,body.ImageURL,body.PriceCents,body.Inventory);if err!=nil{writeError(w,400,err.Error());return};s.live.broadcast("merchandise.created",v);writeJSON(w,201,map[string]any{"item":v}) }
+func (s *Server) updateMerchandise(w http.ResponseWriter,r *http.Request,p httprouter.Params){uid,ok:=currentUser(s,r);if !ok{writeError(w,401,"invalid session");return};var body struct{Name string `json:"name"`;Description string `json:"description"`;Currency string `json:"currency"`;ImageURL string `json:"imageUrl"`;PriceCents,Inventory int `json:"priceCents"`};if !decodeJSON(w,r,&body){return};if body.Currency==""{body.Currency="usd"};v,err:=s.marketplace.UpdateMerchandise(r.Context(),p.ByName("id"),uid,body.Name,body.Description,body.Currency,body.ImageURL,body.PriceCents,body.Inventory);if err!=nil{writeError(w,404,"merchandise not found");return};s.live.broadcast("merchandise.updated",v);writeJSON(w,200,map[string]any{"item":v}) }
+func (s *Server) deleteMerchandise(w http.ResponseWriter,r *http.Request,p httprouter.Params){uid,ok:=currentUser(s,r);if !ok{writeError(w,401,"invalid session");return};if err:=s.marketplace.DeleteMerchandise(r.Context(),p.ByName("id"),uid);err!=nil{writeError(w,404,"merchandise not found");return};s.live.broadcast("merchandise.deleted",map[string]string{"id":p.ByName("id")});writeJSON(w,200,map[string]bool{"deleted":true}) }
+
+func (s *Server) listEvents(w http.ResponseWriter,r *http.Request,_ httprouter.Params){v,err:=s.marketplace.ListEvents(r.Context());if err!=nil{writeError(w,500,"could not load events");return};writeJSON(w,200,map[string]any{"items":v})}
+func (s *Server) createEvent(w http.ResponseWriter,r *http.Request,_ httprouter.Params){uid,ok:=currentUser(s,r);if !ok{writeError(w,401,"invalid session");return};var body struct{Title,Description,Venue,ImageURL string `json:"title"`;StartsAt time.Time `json:"startsAt"`};_ = body; var in struct{Title string `json:"title"`;Description string `json:"description"`;Venue string `json:"venue"`;ImageURL string `json:"imageUrl"`;StartsAt time.Time `json:"startsAt"`};if !decodeJSON(w,r,&in){return};v,err:=s.marketplace.CreateEvent(r.Context(),uid,in.Title,in.Description,in.Venue,in.ImageURL,in.StartsAt);if err!=nil{writeError(w,400,err.Error());return};s.live.broadcast("event.created",v);writeJSON(w,201,map[string]any{"item":v})}
+func (s *Server) updateEvent(w http.ResponseWriter,r *http.Request,p httprouter.Params){uid,ok:=currentUser(s,r);if !ok{writeError(w,401,"invalid session");return};var in struct{Title string `json:"title"`;Description string `json:"description"`;Venue string `json:"venue"`;ImageURL string `json:"imageUrl"`;StartsAt time.Time `json:"startsAt"`};if !decodeJSON(w,r,&in){return};v,err:=s.marketplace.UpdateEvent(r.Context(),p.ByName("id"),uid,in.Title,in.Description,in.Venue,in.ImageURL,in.StartsAt);if err!=nil{writeError(w,404,"event not found");return};s.live.broadcast("event.updated",v);writeJSON(w,200,map[string]any{"item":v})}
+func (s *Server) deleteEvent(w http.ResponseWriter,r *http.Request,p httprouter.Params){uid,ok:=currentUser(s,r);if !ok{writeError(w,401,"invalid session");return};if err:=s.marketplace.DeleteEvent(r.Context(),p.ByName("id"),uid);err!=nil{writeError(w,404,"event not found");return};s.live.broadcast("event.deleted",map[string]string{"id":p.ByName("id")});writeJSON(w,200,map[string]bool{"deleted":true})}
+func (s *Server) listTickets(w http.ResponseWriter,r *http.Request,p httprouter.Params){v,err:=s.marketplace.ListTickets(r.Context(),p.ByName("id"));if err!=nil{writeError(w,500,"could not load tickets");return};writeJSON(w,200,map[string]any{"items":v})}
+func (s *Server) createTicketType(w http.ResponseWriter,r *http.Request,p httprouter.Params){uid,ok:=currentUser(s,r);if !ok{writeError(w,401,"invalid session");return};var in struct{Name,Currency string `json:"name"`;PriceCents,Inventory int `json:"priceCents"`};_ = in;var body struct{Name string `json:"name"`;Currency string `json:"currency"`;PriceCents int `json:"priceCents"`;Inventory int `json:"inventory"`};if !decodeJSON(w,r,&body){return};if body.Currency==""{body.Currency="usd"};v,err:=s.marketplace.CreateTicketType(r.Context(),p.ByName("id"),uid,body.Name,body.Currency,body.PriceCents,body.Inventory);if err!=nil{writeError(w,400,err.Error());return};s.live.broadcast("ticket.created",v);writeJSON(w,201,map[string]any{"item":v})}
+
+func (s *Server) createCheckout(w http.ResponseWriter,r *http.Request,_ httprouter.Params){uid,ok:=currentUser(s,r);if !ok{writeError(w,401,"invalid session");return};var in struct{ItemType,ItemID string `json:"itemType"`;Quantity int `json:"quantity"`};if !decodeJSON(w,r,&in){return};if in.Quantity<1||!strings.EqualFold(in.ItemType,"merchandise")&&!strings.EqualFold(in.ItemType,"ticket"){writeError(w,400,"invalid checkout");return};var name,currency string;var unitCents int;if strings.EqualFold(in.ItemType,"merchandise"){v,err:=s.marketplace.GetMerchandise(r.Context(),in.ItemID);if err!=nil||v.Inventory<in.Quantity{writeError(w,409,"item unavailable");return};name,currency,unitCents=v.Name,v.Currency,v.PriceCents}else{v,err:=s.marketplace.GetTicketType(r.Context(),in.ItemID);if err!=nil||v.Inventory<in.Quantity{writeError(w,409,"ticket unavailable");return};name,currency,unitCents=v.Name,v.Currency,v.PriceCents};if s.config.StripeSecretKey==""{writeError(w,503,"Stripe is not configured");return};values:=url.Values{"mode":{"payment"},"success_url":{"https://localhost:5173/purchases?checkout=success"},"cancel_url":{"https://localhost:5173/purchases?checkout=cancelled"},"line_items[0][quantity]{strconv.Itoa(in.Quantity)},"line_items[0][price_data][currency]":{currency},"line_items[0][price_data][unit_amount]":{strconv.Itoa(unitCents)},"line_items[0][price_data][product_data][name]":{name}};req,_:=http.NewRequest("POST","https://api.stripe.com/v1/checkout/sessions",strings.NewReader(values.Encode()));req.Header.Set("Authorization","Bearer "+s.config.StripeSecretKey);req.Header.Set("Content-Type","application/x-www-form-urlencoded");resp,err:=http.DefaultClient.Do(req);if err!=nil{writeError(w,502,"could not start Stripe checkout");return};defer resp.Body.Close();var session struct{ID,URL string `json:"id"`;CheckoutURL string `json:"url"`};if err:=json.NewDecoder(resp.Body).Decode(&session);err!=nil||session.ID==""{writeError(w,502,"could not start Stripe checkout");return};_,err=s.marketplace.CreatePurchase(r.Context(),uid,strings.ToLower(in.ItemType),in.ItemID,session.ID,in.Quantity,unitCents*in.Quantity,currency);if err!=nil{writeError(w,500,"could not record purchase");return};writeJSON(w,201,map[string]any{"url":session.URL,"checkoutUrl":session.CheckoutURL,"id":session.ID})}
+
+func (s *Server) myPurchases(w http.ResponseWriter,r *http.Request,_ httprouter.Params){uid,ok:=currentUser(s,r);if !ok{writeError(w,401,"invalid session");return};v,err:=s.marketplace.MyPurchases(r.Context(),uid);if err!=nil{writeError(w,500,"could not load purchases");return};writeJSON(w,200,map[string]any{"items":v})}
+
+func verifyStripeSignature(payload []byte, signature, secret string, timestampWindow time.Duration) bool {parts:=strings.Split(signature,",");var timestamp,signatureHex string;for _,part:=range parts{kv:=strings.SplitN(part,"=",2);if len(kv)!=2{continue};if kv[0]=="t"{timestamp=kv[1]}else if kv[0]=="v1"{signatureHex=kv[1]}};if timestamp==""||signatureHex==""{return false};var unix int64;if _,err:=hex.DecodeString(signatureHex);err!=nil{return false};if _,err:=fmt.Sscanf(timestamp,"%d",&unix);err!=nil{return false};if timestampWindow>0&&time.Since(time.Unix(unix,0)>timestampWindow){return false};mac:=hmac.New(sha256.New,[]byte(secret));mac.Write([]byte(timestamp+"."));mac.Write(payload);expected:=hex.EncodeToString(mac.Sum(nil));return hmac.Equal([]byte(expected),[]byte(signatureHex))}
+func (s *Server) stripeWebhook(w http.ResponseWriter,r *http.Request,_ httprouter.Params){payload,err:=io.ReadAll(r.Body);if err!=nil{writeError(w,400,"invalid payload");return};if s.config.StripeWebhookSecret==""||!verifyStripeSignature(payload,r.Header.Get("Stripe-Signature"),s.config.StripeWebhookSecret,30*time.Minute){writeError(w,400,"invalid Stripe signature");return};var event struct{Type string `json:"type"`;Data struct{Object map[string]any `json:"object"`} `json:"data"`};if err:=json.Unmarshal(payload,&event);err!=nil{writeError(w,400,"invalid payload");return};if event.Type=="checkout.session.completed"{if id,ok:=event.Data.Object["id"].(string);ok{if err:=s.marketplace.CompletePurchase(r.Context(),id);err!=nil{writeError(w,409,"could not complete purchase");return};s.live.broadcast("purchase.completed",map[string]string{"stripeSessionId":id})}};w.WriteHeader(http.StatusOK)}

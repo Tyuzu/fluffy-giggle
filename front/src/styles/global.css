@@ -49,4 +49,23 @@ a { color: inherit; }
 .danger-zone p { margin:.35rem 0 0; color:var(--color-muted); font-size:.88rem; }
 .danger-button { flex:none; border:1px solid #7f3030; border-radius:var(--radius-sm); padding:.72rem 1rem; color:#ffdada; background:#3a1717; cursor:pointer; }
 .danger-button:hover { background:#572020; }
+.route-outlet:has(.marketplace-page) { place-items:start center; }
+.marketplace-page { width:min(1100px,100%); }
+.marketplace-page h1 { margin:.15rem 0 0; }
+.page-header { display:flex; align-items:end; justify-content:space-between; gap:1rem; margin-bottom:1.25rem; }
+.card-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:1rem; }
+.market-card { overflow:hidden; border:1px solid var(--color-border); border-radius:var(--radius-lg); background:var(--color-panel); }
+.market-card-cover { height:150px; display:grid; place-items:center; background:linear-gradient(135deg,var(--color-panel-strong),var(--color-bg)); font-size:3rem; }
+.market-card-cover img { width:100%; height:100%; object-fit:cover; }
+.market-card-body { display:grid; gap:.55rem; padding:1rem; }
+.market-card-body h2,.market-card-body p { margin:0; }
+.market-card-actions { display:flex; align-items:center; justify-content:space-between; gap:.75rem; margin-top:.75rem; }
+.ticket-list { display:grid; gap:.5rem; margin-top:.5rem; }
+.ticket-row,.purchase-row { display:flex; align-items:center; justify-content:space-between; gap:.75rem; padding:.75rem; border:1px solid var(--color-border); border-radius:var(--radius-sm); background:var(--color-bg); }
+.ticket-row .primary-button { padding:.55rem .75rem; }
+.purchase-list { display:grid; gap:.75rem; }
+.purchase-row p { margin:.25rem 0 0; color:var(--color-muted); }
+.purchase-status { display:grid; gap:.25rem; text-align:right; }
+.status { color:var(--color-success); font-size:.8rem; text-transform:uppercase; }
+.status-pending { color:var(--color-muted); }
 @media (max-width:660px) { .site-header { height:auto; min-height:72px; flex-wrap:wrap; gap:.5rem; padding:.75rem 1rem; } .nav-links { order:3; width:100%; flex-basis:100%; } .auth-button { margin-left:auto; } .hero-actions { flex-direction:column; } }

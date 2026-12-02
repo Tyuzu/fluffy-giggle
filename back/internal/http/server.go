@@ -11,6 +11,7 @@ import (
 	"base-backend/internal/auth"
 	"base-backend/internal/chat"
 	"base-backend/internal/config"
+	"base-backend/internal/marketplace"
 	baseStore "base-backend/internal/store"
 
 	"github.com/julienschmidt/httprouter"
@@ -22,14 +23,19 @@ const (
 )
 
 type Server struct {
-	router *httprouter.Router
-	auth   *auth.Service
-	chat   *chat.Service
-	config config.Config
+	router      *httprouter.Router
+	auth        *auth.Service
+	chat        *chat.Service
+	config      config.Config
+	marketplace *marketplace.Service
+	live        *liveHub
 }
 
-func New(cfg config.Config, authService *auth.Service, chatService *chat.Service) *Server {
-	s := &Server{router: httprouter.New(), auth: authService, chat: chatService, config: cfg}
+func New(cfg config.Config, authService *auth.Service, chatService *chat.Service, marketServices ...*marketplace.Service) *Server {
+	s := &Server{router: httprouter.New(), auth: authService, chat: chatService, config: cfg, live: newLiveHub()}
+	if len(marketServices) > 0 {
+		s.marketplace = marketServices[0]
+	}
 	s.routes()
 	return s
 }
@@ -71,6 +77,7 @@ func (s *Server) routes() {
 	s.router.PATCH("/api/auth/me", s.requireAuth(s.updateProfile))
 	s.router.DELETE("/api/auth/me", s.requireAuth(s.deleteProfile))
 	s.router.GET("/api/chat/rooms/:roomId/messages", s.requireAuth(s.messages))
+	s.routesMarketplace()
 }
 
 func writeJSON(w http.ResponseWriter, status int, value any) {

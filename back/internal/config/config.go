@@ -11,16 +11,18 @@ import (
 )
 
 type Config struct {
-	Addr            string
-	JWTSecret       []byte
-	AccessTokenTTL  time.Duration
-	RefreshTokenTTL time.Duration
-	SecureCookies   bool
-	CORSOrigins     []string
-	DatabaseURL     string
-	RedisAddr       string
-	RedisPassword   string
-	RedisDB         int
+	Addr                string
+	JWTSecret           []byte
+	AccessTokenTTL      time.Duration
+	RefreshTokenTTL     time.Duration
+	SecureCookies       bool
+	CORSOrigins         []string
+	DatabaseURL         string
+	RedisAddr           string
+	RedisPassword       string
+	RedisDB             int
+	StripeSecretKey     string
+	StripeWebhookSecret string
 }
 
 func Load() (Config, error) {
@@ -59,19 +61,22 @@ func Load() (Config, error) {
 	if err != nil {
 		redisDB = 0
 	}
-	corsOrigins := parseList(os.Getenv("CORS_ORIGINS"), []string{"https://localhost:5173"})
+	stripeSecretKey := os.Getenv("STRIPE_SECRET_KEY")
+	stripeWebhookSecret := os.Getenv("STRIPE_WEBHOOK_SECRET")
 
 	return Config{
-		Addr:            addr,
-		JWTSecret:       []byte(secret),
-		AccessTokenTTL:  accessTTL,
-		RefreshTokenTTL: refreshTTL,
-		SecureCookies:   secure,
-		CORSOrigins:     corsOrigins,
-		DatabaseURL:     databaseURL,
-		RedisAddr:       redisAddr,
-		RedisPassword:   redisPassword,
-		RedisDB:         redisDB,
+		Addr:                addr,
+		JWTSecret:           []byte(secret),
+		AccessTokenTTL:      accessTTL,
+		RefreshTokenTTL:     refreshTTL,
+		SecureCookies:       secure,
+		CORSOrigins:         parseList(os.Getenv("CORS_ORIGINS"), []string{"https://localhost:5173"}),
+		DatabaseURL:         databaseURL,
+		RedisAddr:           redisAddr,
+		RedisPassword:       redisPassword,
+		RedisDB:             redisDB,
+		StripeSecretKey:     stripeSecretKey,
+		StripeWebhookSecret: stripeWebhookSecret,
 	}, nil
 }
 

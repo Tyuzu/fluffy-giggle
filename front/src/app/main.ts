@@ -12,6 +12,7 @@ import { createRoutes } from '../routes/routes';
 import { loggingMiddleware } from '../middleware/apiMiddleware';
 import { createAuthService } from '../services/auth';
 import { createChatService } from '../services/chat';
+import { createMarketplaceService } from '../services/marketplace';
 
 const store = createAppStore();
 const bus = createPubSub<AppEvents>();
@@ -56,6 +57,7 @@ const chatApi = apiSystem.createClient('/api/chat', { credentials: 'include' });
 
 const authService = createAuthService(api);
 const chatService = createChatService(chatApi);
+const marketplaceService = createMarketplaceService(api);
 
 const root = document.getElementById('root') ?? document.getElementById('app');
 if (!root) throw new Error('Application root element was not found');
@@ -82,6 +84,7 @@ const routes = createRoutes({
   loginPath: '/login',
   auth: authService,
   chat: chatService,
+  marketplace: marketplaceService,
   store,
   bus,
   router: null as unknown as Router,
@@ -103,6 +106,7 @@ const finalRoutes = createRoutes({
   loginPath: '/login',
   auth: authService,
   chat: chatService,
+  marketplace: marketplaceService,
   store,
   bus,
   router,
