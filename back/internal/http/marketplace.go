@@ -33,6 +33,8 @@ func (s *Server) routesMarketplace() {
 	s.router.GET("/api/live", func(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 		s.live.serve(w, r)
 	})
+	s.router.GET("/api/events/:id/merchandise", s.requireAuth(s.listEventMerchandise))
+	s.router.POST("/api/events/:id/merchandise", s.requireAuth(s.createEventMerchandise))
 }
 
 func (s *Server) currentUserID(r *http.Request) (string, bool) {
@@ -257,21 +259,22 @@ func (s *Server) createCheckout(w http.ResponseWriter, r *http.Request, _ httpro
 	}
 	var name, currency string
 	var unitCents int
-	if body.ItemType == "merchandise" {
+	switch body.ItemType {
+	case "merchandise":
 		item, err := s.marketplace.GetMerchandise(r.Context(), body.ItemID)
 		if err != nil || item.Inventory < body.Quantity {
 			writeError(w, http.StatusConflict, "item unavailable")
 			return
 		}
 		name, currency, unitCents = item.Name, item.Currency, item.PriceCents
-	} else if body.ItemType == "ticket" {
+	case "ticket":
 		item, err := s.marketplace.GetTicketType(r.Context(), body.ItemID)
 		if err != nil || item.Inventory < body.Quantity {
 			writeError(w, http.StatusConflict, "ticket unavailable")
 			return
 		}
 		name, currency, unitCents = item.Name, item.Currency, item.PriceCents
-	} else {
+	default:
 		writeError(w, http.StatusBadRequest, "invalid item type")
 		return
 	}
@@ -384,4 +387,42 @@ func (s *Server) stripeWebhook(w http.ResponseWriter, r *http.Request, _ httprou
 		}
 	}
 	w.WriteHeader(http.StatusOK)
+}
+
+func (s *Server) listEventMerchandise(w http.ResponseWriter, r *http.Request, params httprouter.Params) {
+	items, err := s.marketplace.ListEventMerchandise(r.Context(), params.ByName("id"))
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not load event merchandise")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+func (s *Server) createEventMerchandise(w http.ResponseWriter, r *http.Request, params httprouter.Params) {
+	userID, ok := s.currentUserID(r)
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "invalid session")
+		return
+	}
+	var body struct {
+		Name        string `json:"name"`
+		Description string `json:"description"`
+		Currency    string `json:"currency"`
+		ImageURL    string `json:"imageUrl"`
+		PriceCents  int    `json:"priceCents"`
+		Inventory   int    `json:"inventory"`
+	}
+	if !decodeJSON(w, r, &body) {
+		return
+	}
+	if body.Currency == "" {
+		body.Currency = "usd"
+	}
+	item, err := s.marketplace.CreateEventMerchandise(r.Context(), params.ByName("id"), userID, body.Name, body.Description, body.Currency, body.ImageURL, body.PriceCents, body.Inventory)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	s.live.broadcast("merchandise.created", item)
+	writeJSON(w, http.StatusCreated, map[string]any{"item": item})
 }

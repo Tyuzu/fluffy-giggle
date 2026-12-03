@@ -68,4 +68,8 @@ a { color: inherit; }
 .purchase-status { display:grid; gap:.25rem; text-align:right; }
 .status { color:var(--color-success); font-size:.8rem; text-transform:uppercase; }
 .status-pending { color:var(--color-muted); }
+.inline-form { display:grid; grid-template-columns:repeat(3,minmax(100px,1fr)) auto; align-items:end; gap:.75rem; margin-top:.75rem; }
+.inline-form .field { min-width:0; }
+.event-form { width:min(560px,100%); }
 @media (max-width:660px) { .site-header { height:auto; min-height:72px; flex-wrap:wrap; gap:.5rem; padding:.75rem 1rem; } .nav-links { order:3; width:100%; flex-basis:100%; } .auth-button { margin-left:auto; } .hero-actions { flex-direction:column; } }
+@media (max-width:760px) { .inline-form { grid-template-columns:1fr; } }

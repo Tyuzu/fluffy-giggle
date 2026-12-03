@@ -7,13 +7,12 @@ require (
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/julienschmidt/httprouter v1.3.0
 	github.com/redis/go-redis/v9 v9.24.1
-	golang.org/x/crypto v0.45.0
+	golang.org/x/crypto v0.58.1-0.20261009181718-2f1f834330b2
 )
 
-require (
-	github.com/gorilla/websocket v1.5.3 // indirect
-	github.com/stripe/stripe-go/v82 v82.5.1 // indirect
-)
+require golang.org/x/net v0.60.0 // indirect
+
+require github.com/gorilla/websocket v1.5.4-0.20240701034025-d67f41855da4
 
 require (
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
@@ -22,7 +21,7 @@ require (
 	github.com/jackc/puddle/v2 v2.2.3 // indirect
 	github.com/joho/godotenv v1.5.1
 	go.uber.org/atomic v1.12.0 // indirect
-	golang.org/x/sync v0.22.0 // indirect
+	golang.org/x/sync v0.24.0 // indirect
 	golang.org/x/sys v0.50.0 // indirect
-	golang.org/x/text v0.41.0 // indirect
+	golang.org/x/text v0.43.0 // indirect
 )
