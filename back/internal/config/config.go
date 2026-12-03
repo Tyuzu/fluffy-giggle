@@ -23,6 +23,8 @@ type Config struct {
 	RedisDB             int
 	StripeSecretKey     string
 	StripeWebhookSecret string
+	FrontendURL         string
+	StripeAPIVersion    string
 }
 
 func Load() (Config, error) {
@@ -63,6 +65,14 @@ func Load() (Config, error) {
 	}
 	stripeSecretKey := os.Getenv("STRIPE_SECRET_KEY")
 	stripeWebhookSecret := os.Getenv("STRIPE_WEBHOOK_SECRET")
+	frontendURL := os.Getenv("FRONTEND_URL")
+	if frontendURL == "" {
+		frontendURL = "https://localhost:5173"
+	}
+	stripeAPIVersion := os.Getenv("STRIPE_API_VERSION")
+	if stripeAPIVersion == "" {
+		stripeAPIVersion = "2024-06-20"
+	}
 
 	return Config{
 		Addr:                addr,
@@ -77,6 +87,8 @@ func Load() (Config, error) {
 		RedisDB:             redisDB,
 		StripeSecretKey:     stripeSecretKey,
 		StripeWebhookSecret: stripeWebhookSecret,
+		FrontendURL:         frontendURL,
+		StripeAPIVersion:    stripeAPIVersion,
 	}, nil
 }
 

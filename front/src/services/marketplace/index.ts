@@ -11,6 +11,8 @@ export type Merchandise = {
   inventory: number;
   imageUrl: string;
   status: string;
+  entityType: string;
+  entityId?: string;
 };
 
 export type EventListing = {
@@ -49,7 +51,7 @@ export type Purchase = {
 export type MarketplaceService = {
   merchandise: () => Promise<{ items: Merchandise[] }>;
   eventMerchandise: (eventId: string) => Promise<{ items: Merchandise[] }>;
-  createMerchandise: (body: { eventId?: string; name: string; description: string; priceCents: number; inventory: number; currency: string; imageUrl: string }) => Promise<{ item: Merchandise }>;
+  createMerchandise: (body: { entityType?: string; entityId?: string; name: string; description: string; priceCents: number; inventory: number; currency: string; imageUrl: string }) => Promise<{ item: Merchandise }>;
   updateMerchandise: (id: string, body: { name: string; description: string; priceCents: number; inventory: number; currency: string; imageUrl: string }) => Promise<{ item: Merchandise }>;
   deleteMerchandise: (id: string) => Promise<{ deleted: boolean }>;
   events: () => Promise<{ items: EventListing[] }>;
@@ -66,8 +68,8 @@ export function createMarketplaceService(api: ApiClient): MarketplaceService {
   return {
     merchandise: () => api.get('/marketplace/merchandise'),
     eventMerchandise: (eventId) => api.get(`/events/${encodeURIComponent(eventId)}/merchandise`),
-    createMerchandise: (body) => body.eventId
-      ? api.post(`/events/${encodeURIComponent(body.eventId)}/merchandise`, body)
+    createMerchandise: (body) => body.entityType === 'event' && body.entityId
+      ? api.post(`/events/${encodeURIComponent(body.entityId)}/merchandise`, body)
       : api.post('/marketplace/merchandise', body),
     updateMerchandise: (id, body) => api.patch(`/marketplace/merchandise/${encodeURIComponent(id)}`, body),
     deleteMerchandise: (id) => api.delete(`/marketplace/merchandise/${encodeURIComponent(id)}`),

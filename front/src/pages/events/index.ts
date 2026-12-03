@@ -54,7 +54,7 @@ export function createMount(service: MarketplaceService) {
           const name = (merchForm.querySelector('[name="name"]') as HTMLInputElement).value;
           const price = Number((merchForm.querySelector('[name="price"]') as HTMLInputElement).value);
           const inventory = Number((merchForm.querySelector('[name="inventory"]') as HTMLInputElement).value);
-          void service.createMerchandise({ eventId: event.id, name, description: `Merchandise for ${event.title}`, priceCents: Math.round(price * 100), inventory, currency: 'usd', imageUrl: '' }).then(() => load());
+          void service.createMerchandise({ entityType: 'event', entityId: event.id, name, description: `Merchandise for ${event.title}`, priceCents: Math.round(price * 100), inventory, currency: 'usd', imageUrl: '' }).then(() => load());
         });
 
         eventCards.push(createElement('article', { className: 'market-card' },

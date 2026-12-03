@@ -65,6 +65,8 @@ func (s *Server) createMerchandise(w http.ResponseWriter, r *http.Request, _ htt
 		return
 	}
 	var body struct {
+		EntityType  string `json:"entityType"`
+		EntityID    string `json:"entityId"`
 		Name        string `json:"name"`
 		Description string `json:"description"`
 		Currency    string `json:"currency"`
@@ -78,7 +80,10 @@ func (s *Server) createMerchandise(w http.ResponseWriter, r *http.Request, _ htt
 	if body.Currency == "" {
 		body.Currency = "usd"
 	}
-	item, err := s.marketplace.CreateMerchandise(r.Context(), userID, body.Name, body.Description, body.Currency, body.ImageURL, body.PriceCents, body.Inventory)
+	if body.EntityType == "" {
+		body.EntityType = "standalone"
+	}
+	item, err := s.marketplace.CreateMerchandise(r.Context(), userID, body.EntityType, body.EntityID, body.Name, body.Description, body.Currency, body.ImageURL, body.PriceCents, body.Inventory)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
@@ -282,13 +287,18 @@ func (s *Server) createCheckout(w http.ResponseWriter, r *http.Request, _ httpro
 		writeError(w, http.StatusServiceUnavailable, "Stripe is not configured")
 		return
 	}
+	frontendURL := strings.TrimRight(s.config.FrontendURL, "/")
 	values := url.Values{
-		"mode": {"payment"}, "success_url": {"https://localhost:5173/purchases?checkout=success"}, "cancel_url": {"https://localhost:5173/purchases?checkout=cancelled"},
+		"mode": {"payment"}, "success_url": {frontendURL + "/purchases?checkout=success&session_id={CHECKOUT_SESSION_ID}"}, "cancel_url": {frontendURL + "/purchases?checkout=cancelled"},
 		"line_items[0][quantity]": {strconv.Itoa(body.Quantity)}, "line_items[0][price_data][currency]": {currency}, "line_items[0][price_data][unit_amount]": {strconv.Itoa(unitCents)}, "line_items[0][price_data][product_data][name]": {name},
+		"metadata[user_id]": {userID}, "metadata[item_type]": {body.ItemType}, "metadata[item_id]": {body.ItemID}, "metadata[quantity]": {strconv.Itoa(body.Quantity)},
 	}
 	req, _ := http.NewRequest(http.MethodPost, "https://api.stripe.com/v1/checkout/sessions", strings.NewReader(values.Encode()))
 	req.Header.Set("Authorization", "Bearer "+s.config.StripeSecretKey)
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	if s.config.StripeAPIVersion != "" {
+		req.Header.Set("Stripe-Version", s.config.StripeAPIVersion)
+	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		writeError(w, http.StatusBadGateway, "could not start checkout")
@@ -390,7 +400,7 @@ func (s *Server) stripeWebhook(w http.ResponseWriter, r *http.Request, _ httprou
 }
 
 func (s *Server) listEventMerchandise(w http.ResponseWriter, r *http.Request, params httprouter.Params) {
-	items, err := s.marketplace.ListEventMerchandise(r.Context(), params.ByName("id"))
+	items, err := s.marketplace.ListEntityMerchandise(r.Context(), "event", params.ByName("id"))
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not load event merchandise")
 		return
@@ -418,7 +428,7 @@ func (s *Server) createEventMerchandise(w http.ResponseWriter, r *http.Request, 
 	if body.Currency == "" {
 		body.Currency = "usd"
 	}
-	item, err := s.marketplace.CreateEventMerchandise(r.Context(), params.ByName("id"), userID, body.Name, body.Description, body.Currency, body.ImageURL, body.PriceCents, body.Inventory)
+	item, err := s.marketplace.CreateEntityMerchandise(r.Context(), "event", params.ByName("id"), userID, body.Name, body.Description, body.Currency, body.ImageURL, body.PriceCents, body.Inventory)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return

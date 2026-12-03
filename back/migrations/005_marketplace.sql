@@ -25,6 +25,17 @@ CREATE TABLE IF NOT EXISTS events (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+ALTER TABLE events
+  ADD COLUMN IF NOT EXISTS id TEXT,
+  ADD COLUMN IF NOT EXISTS organizer_id TEXT,
+  ADD COLUMN IF NOT EXISTS image_url TEXT NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'active';
+
+UPDATE events SET id = eventid WHERE id IS NULL AND eventid IS NOT NULL;
+UPDATE events SET organizer_id = userid WHERE organizer_id IS NULL AND userid IS NOT NULL;
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_events_id_unique ON events(id);
+
 CREATE TABLE IF NOT EXISTS ticket_types (
   id TEXT PRIMARY KEY,
   event_id TEXT NOT NULL REFERENCES events(id) ON DELETE CASCADE,

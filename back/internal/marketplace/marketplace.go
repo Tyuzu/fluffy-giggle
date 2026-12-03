@@ -15,7 +15,8 @@ var ErrInvalid = errors.New("invalid marketplace fields")
 type Merchandise struct {
 	ID          string    `json:"id"`
 	SellerID    string    `json:"sellerId"`
-	EventID     string    `json:"eventId,omitempty"`
+	EntityType  string    `json:"entityType"`
+	EntityID    string    `json:"entityId,omitempty"`
 	Name        string    `json:"name"`
 	Description string    `json:"description"`
 	Currency    string    `json:"currency"`
@@ -73,7 +74,7 @@ func newID(prefix string) string {
 }
 
 func (s *Service) ListMerchandise(ctx context.Context) ([]Merchandise, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id,seller_id,name,description,price_cents,currency,inventory,image_url,status,created_at,updated_at FROM merchandise WHERE status='active' ORDER BY created_at DESC`)
+	rows, err := s.db.QueryContext(ctx, `SELECT id,seller_id,entity_type,COALESCE(entity_id,''),name,description,price_cents,currency,inventory,image_url,status,created_at,updated_at FROM merchandise WHERE status='active' ORDER BY created_at DESC`)
 	if err != nil {
 		return nil, err
 	}
@@ -81,24 +82,37 @@ func (s *Service) ListMerchandise(ctx context.Context) ([]Merchandise, error) {
 	var out []Merchandise
 	for rows.Next() {
 		var v Merchandise
-		if err := rows.Scan(&v.ID, &v.SellerID, &v.Name, &v.Description, &v.PriceCents, &v.Currency, &v.Inventory, &v.ImageURL, &v.Status, &v.CreatedAt, &v.UpdatedAt); err != nil {
+		if err := rows.Scan(&v.ID, &v.SellerID, &v.EntityType, &v.EntityID, &v.Name, &v.Description, &v.PriceCents, &v.Currency, &v.Inventory, &v.ImageURL, &v.Status, &v.CreatedAt, &v.UpdatedAt); err != nil {
 			return nil, err
 		}
 		out = append(out, v)
 	}
 	return out, rows.Err()
 }
-func (s *Service) CreateMerchandise(ctx context.Context, seller, name, description, currency, imageURL string, priceCents, inventory int) (Merchandise, error) {
+func (s *Service) CreateMerchandise(ctx context.Context, seller, entityType, entityID, name, description, currency, imageURL string, priceCents, inventory int) (Merchandise, error) {
 	if name == "" || priceCents < 0 || inventory < 0 {
 		return Merchandise{}, ErrInvalid
 	}
+	if entityType == "" {
+		entityType = "standalone"
+	}
+	if entityType != "standalone" && entityID == "" {
+		return Merchandise{}, ErrInvalid
+	}
+	if entityType == "standalone" {
+		entityID = ""
+	}
 	id := newID("m_")
 	now := time.Now()
-	_, err := s.db.ExecContext(ctx, `INSERT INTO merchandise(id,seller_id,name,description,price_cents,currency,inventory,image_url,status,created_at,updated_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,'active',$9,$9)`, id, seller, name, description, priceCents, currency, inventory, imageURL, now)
+	var dbEntityID any
+	if entityID != "" {
+		dbEntityID = entityID
+	}
+	_, err := s.db.ExecContext(ctx, `INSERT INTO merchandise(id,seller_id,entity_type,entity_id,name,description,price_cents,currency,inventory,image_url,status,created_at,updated_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'active',$11,$11)`, id, seller, entityType, dbEntityID, name, description, priceCents, currency, inventory, imageURL, now)
 	if err != nil {
 		return Merchandise{}, err
 	}
-	return Merchandise{ID: id, SellerID: seller, Name: name, Description: description, PriceCents: priceCents, Currency: currency, Inventory: inventory, ImageURL: imageURL, Status: "active", CreatedAt: now, UpdatedAt: now}, nil
+	return Merchandise{ID: id, SellerID: seller, EntityType: entityType, EntityID: entityID, Name: name, Description: description, PriceCents: priceCents, Currency: currency, Inventory: inventory, ImageURL: imageURL, Status: "active", CreatedAt: now, UpdatedAt: now}, nil
 }
 func (s *Service) UpdateMerchandise(ctx context.Context, id, seller, name, description, currency, imageURL string, priceCents, inventory int) (Merchandise, error) {
 	if name == "" || priceCents < 0 || inventory < 0 {
@@ -106,7 +120,7 @@ func (s *Service) UpdateMerchandise(ctx context.Context, id, seller, name, descr
 	}
 	now := time.Now()
 	var v Merchandise
-	err := s.db.QueryRowContext(ctx, `UPDATE merchandise SET name=$3,description=$4,price_cents=$5,currency=$6,inventory=$7,image_url=$8,status='active',updated_at=$9 WHERE id=$1 AND seller_id=$2 RETURNING id,seller_id,name,description,price_cents,currency,inventory,image_url,status,created_at,updated_at`, id, seller, name, description, priceCents, currency, inventory, imageURL, now).Scan(&v.ID, &v.SellerID, &v.Name, &v.Description, &v.PriceCents, &v.Currency, &v.Inventory, &v.ImageURL, &v.Status, &v.CreatedAt, &v.UpdatedAt)
+	err := s.db.QueryRowContext(ctx, `UPDATE merchandise SET name=$3,description=$4,price_cents=$5,currency=$6,inventory=$7,image_url=$8,status='active',updated_at=$9 WHERE id=$1 AND seller_id=$2 RETURNING id,seller_id,entity_type,COALESCE(entity_id,''),name,description,price_cents,currency,inventory,image_url,status,created_at,updated_at`, id, seller, name, description, priceCents, currency, inventory, imageURL, now).Scan(&v.ID, &v.SellerID, &v.EntityType, &v.EntityID, &v.Name, &v.Description, &v.PriceCents, &v.Currency, &v.Inventory, &v.ImageURL, &v.Status, &v.CreatedAt, &v.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Merchandise{}, ErrNotFound
 	}
@@ -281,7 +295,7 @@ func (s *Service) MyPurchases(ctx context.Context, buyer string) ([]Purchase, er
 }
 func (s *Service) GetMerchandise(ctx context.Context, id string) (Merchandise, error) {
 	var v Merchandise
-	err := s.db.QueryRowContext(ctx, `SELECT id,seller_id,name,description,price_cents,currency,inventory,image_url,status,created_at,updated_at FROM merchandise WHERE id=$1 AND status='active'`, id).Scan(&v.ID, &v.SellerID, &v.Name, &v.Description, &v.PriceCents, &v.Currency, &v.Inventory, &v.ImageURL, &v.Status, &v.CreatedAt, &v.UpdatedAt)
+	err := s.db.QueryRowContext(ctx, `SELECT id,seller_id,entity_type,COALESCE(entity_id,''),name,description,price_cents,currency,inventory,image_url,status,created_at,updated_at FROM merchandise WHERE id=$1 AND status='active'`, id).Scan(&v.ID, &v.SellerID, &v.EntityType, &v.EntityID, &v.Name, &v.Description, &v.PriceCents, &v.Currency, &v.Inventory, &v.ImageURL, &v.Status, &v.CreatedAt, &v.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Merchandise{}, ErrNotFound
 	}
@@ -296,8 +310,8 @@ func (s *Service) GetTicketType(ctx context.Context, id string) (TicketType, err
 	}
 	return v, err
 }
-func (s *Service) ListEventMerchandise(ctx context.Context, eventID string) ([]Merchandise, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id,seller_id,COALESCE(event_id,''),name,description,price_cents,currency,inventory,image_url,status,created_at,updated_at FROM merchandise WHERE status='active' AND event_id IS NULL ORDER BY created_at DESC`, eventID)
+func (s *Service) ListEntityMerchandise(ctx context.Context, entityType, entityID string) ([]Merchandise, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id,seller_id,entity_type,COALESCE(entity_id,''),name,description,price_cents,currency,inventory,image_url,status,created_at,updated_at FROM merchandise WHERE status='active' AND entity_type=$1 AND entity_id=$2 ORDER BY created_at DESC`, entityType, entityID)
 	if err != nil {
 		return nil, err
 	}
@@ -305,7 +319,7 @@ func (s *Service) ListEventMerchandise(ctx context.Context, eventID string) ([]M
 	var out []Merchandise
 	for rows.Next() {
 		var v Merchandise
-		if err := rows.Scan(&v.ID, &v.SellerID, &v.EventID, &v.Name, &v.Description, &v.PriceCents, &v.Currency, &v.Inventory, &v.ImageURL, &v.Status, &v.CreatedAt, &v.UpdatedAt); err != nil {
+		if err := rows.Scan(&v.ID, &v.SellerID, &v.EntityType, &v.EntityID, &v.Name, &v.Description, &v.PriceCents, &v.Currency, &v.Inventory, &v.ImageURL, &v.Status, &v.CreatedAt, &v.UpdatedAt); err != nil {
 			return nil, err
 		}
 		out = append(out, v)
@@ -313,22 +327,15 @@ func (s *Service) ListEventMerchandise(ctx context.Context, eventID string) ([]M
 	return out, rows.Err()
 }
 
-func (s *Service) CreateEventMerchandise(ctx context.Context, eventID, seller, name, description, currency, imageURL string, priceCents, inventory int) (Merchandise, error) {
-	var owns bool
-	if err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM events WHERE id=$1 AND organizer_id=$2 AND status='active')`, eventID, seller).Scan(&owns); err != nil {
-		return Merchandise{}, err
+func (s *Service) CreateEntityMerchandise(ctx context.Context, entityType, entityID, seller, name, description, currency, imageURL string, priceCents, inventory int) (Merchandise, error) {
+	if entityType == "event" {
+		var owns bool
+		if err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM events WHERE id=$1 AND organizer_id=$2 AND status='active')`, entityID, seller).Scan(&owns); err != nil {
+			return Merchandise{}, err
+		}
+		if !owns {
+			return Merchandise{}, ErrNotFound
+		}
 	}
-	if !owns {
-		return Merchandise{}, ErrNotFound
-	}
-	if name == "" || priceCents < 0 || inventory < 0 {
-		return Merchandise{}, ErrInvalid
-	}
-	id := newID("m_")
-	now := time.Now()
-	_, err := s.db.ExecContext(ctx, `INSERT INTO merchandise(id,seller_id,event_id,name,description,price_cents,currency,inventory,image_url,status,created_at,updated_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,'active',$10,$10)`, id, seller, eventID, name, description, priceCents, currency, inventory, imageURL, now)
-	if err != nil {
-		return Merchandise{}, err
-	}
-	return Merchandise{ID: id, SellerID: seller, EventID: eventID, Name: name, Description: description, PriceCents: priceCents, Currency: currency, Inventory: inventory, ImageURL: imageURL, Status: "active", CreatedAt: now, UpdatedAt: now}, nil
+	return s.CreateMerchandise(ctx, seller, entityType, entityID, name, description, currency, imageURL, priceCents, inventory)
 }
