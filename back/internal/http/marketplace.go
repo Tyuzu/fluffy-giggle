@@ -262,6 +262,10 @@ func (s *Server) createCheckout(w http.ResponseWriter, r *http.Request, _ httpro
 		writeError(w, http.StatusBadRequest, "invalid quantity")
 		return
 	}
+	if body.Quantity > 100 {
+		writeError(w, http.StatusBadRequest, "quantity exceeds limit")
+		return
+	}
 	var name, currency string
 	var unitCents int
 	switch body.ItemType {
@@ -271,16 +275,24 @@ func (s *Server) createCheckout(w http.ResponseWriter, r *http.Request, _ httpro
 			writeError(w, http.StatusConflict, "item unavailable")
 			return
 		}
-		name, currency, unitCents = item.Name, item.Currency, item.PriceCents
+		name, currency, unitCents = item.Name, strings.ToLower(item.Currency), item.PriceCents
 	case "ticket":
 		item, err := s.marketplace.GetTicketType(r.Context(), body.ItemID)
 		if err != nil || item.Inventory < body.Quantity {
 			writeError(w, http.StatusConflict, "ticket unavailable")
 			return
 		}
-		name, currency, unitCents = item.Name, item.Currency, item.PriceCents
+		name, currency, unitCents = item.Name, strings.ToLower(item.Currency), item.PriceCents
 	default:
 		writeError(w, http.StatusBadRequest, "invalid item type")
+		return
+	}
+	if unitCents < 50 {
+		writeError(w, http.StatusBadRequest, "price must be at least 50 cents")
+		return
+	}
+	if len(currency) != 3 {
+		writeError(w, http.StatusBadRequest, "invalid currency")
 		return
 	}
 	if s.config.StripeSecretKey == "" {
@@ -291,9 +303,13 @@ func (s *Server) createCheckout(w http.ResponseWriter, r *http.Request, _ httpro
 	values := url.Values{
 		"mode": {"payment"}, "success_url": {frontendURL + "/purchases?checkout=success&session_id={CHECKOUT_SESSION_ID}"}, "cancel_url": {frontendURL + "/purchases?checkout=cancelled"},
 		"line_items[0][quantity]": {strconv.Itoa(body.Quantity)}, "line_items[0][price_data][currency]": {currency}, "line_items[0][price_data][unit_amount]": {strconv.Itoa(unitCents)}, "line_items[0][price_data][product_data][name]": {name},
-		"metadata[user_id]": {userID}, "metadata[item_type]": {body.ItemType}, "metadata[item_id]": {body.ItemID}, "metadata[quantity]": {strconv.Itoa(body.Quantity)},
+		"client_reference_id": {userID}, "metadata[user_id]": {userID}, "metadata[item_type]": {body.ItemType}, "metadata[item_id]": {body.ItemID}, "metadata[quantity]": {strconv.Itoa(body.Quantity)},
 	}
-	req, _ := http.NewRequest(http.MethodPost, "https://api.stripe.com/v1/checkout/sessions", strings.NewReader(values.Encode()))
+	req, err := http.NewRequest(http.MethodPost, "https://api.stripe.com/v1/checkout/sessions", strings.NewReader(values.Encode()))
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not create checkout")
+		return
+	}
 	req.Header.Set("Authorization", "Bearer "+s.config.StripeSecretKey)
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	if s.config.StripeAPIVersion != "" {
@@ -305,6 +321,20 @@ func (s *Server) createCheckout(w http.ResponseWriter, r *http.Request, _ httpro
 		return
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		var stripeError struct {
+			Error struct {
+				Message string `json:"message"`
+			} `json:"error"`
+		}
+		_ = json.NewDecoder(resp.Body).Decode(&stripeError)
+		message := "could not start checkout"
+		if stripeError.Error.Message != "" {
+			message = stripeError.Error.Message
+		}
+		writeError(w, http.StatusBadGateway, message)
+		return
+	}
 	var session struct {
 		ID  string `json:"id"`
 		URL string `json:"url"`
@@ -336,7 +366,8 @@ func (s *Server) myPurchases(w http.ResponseWriter, r *http.Request, _ httproute
 }
 
 func verifyStripeSignature(payload []byte, signature, secret string) bool {
-	var timestamp, v1 string
+	var timestamp string
+	var signatures []string
 	for _, part := range strings.Split(signature, ",") {
 		pair := strings.SplitN(part, "=", 2)
 		if len(pair) != 2 {
@@ -346,25 +377,32 @@ func verifyStripeSignature(payload []byte, signature, secret string) bool {
 			timestamp = pair[1]
 		}
 		if pair[0] == "v1" {
-			v1 = pair[1]
+			signatures = append(signatures, pair[1])
 		}
 	}
-	if timestamp == "" || v1 == "" {
+	if timestamp == "" || len(signatures) == 0 {
 		return false
 	}
 	var unix int64
 	if _, err := fmt.Sscanf(timestamp, "%d", &unix); err != nil {
 		return false
 	}
-	if time.Since(time.Unix(unix, 0)) > 30*time.Minute {
+	age := time.Since(time.Unix(unix, 0))
+	if age < -5*time.Minute || age > 30*time.Minute {
 		return false
 	}
 	mac := hmac.New(sha256.New, []byte(secret))
 	mac.Write([]byte(timestamp))
 	mac.Write([]byte("."))
 	mac.Write(payload)
-	got, _ := hex.DecodeString(v1)
-	return hmac.Equal(got, mac.Sum(nil))
+	expected := mac.Sum(nil)
+	for _, value := range signatures {
+		got, err := hex.DecodeString(value)
+		if err == nil && hmac.Equal(got, expected) {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Server) stripeWebhook(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {

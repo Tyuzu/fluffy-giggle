@@ -10,11 +10,19 @@ export function createMount(service: MarketplaceService) {
 
     try {
       const result = await service.purchases();
+      const params = new URLSearchParams(location.search);
+      const checkoutState = params.get('checkout');
+      const checkoutNotice = checkoutState === 'success'
+        ? createElement('p', { className: 'checkout-notice checkout-success' }, 'Payment completed. Your purchase will be updated shortly.')
+        : checkoutState === 'cancelled'
+          ? createElement('p', { className: 'checkout-notice checkout-cancelled' }, 'Checkout cancelled. No purchase was completed.')
+          : null;
       clearAndMount(target, createElement('section', { className: 'marketplace-page' },
         createElement('header', { className: 'page-header' },
           createElement('div', null,
             createElement('p', { className: 'eyebrow' }, 'Account'),
             createElement('h1', null, 'Purchases'),
+            ...(checkoutNotice ? [checkoutNotice] : []),
           ),
         ),
         createElement('div', { className: 'purchase-list' },
